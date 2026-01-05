@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CNAB Parser - Processador de Arquivos Bancários</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .drag-over { border-color: #3b82f6 !important; background-color: #eff6ff !important; }
+        .tab-active { border-bottom: 2px solid #3b82f6; color: #3b82f6; }
+        .status-liquidado { background-color: #dcfce7; color: #166534; }
+        .status-rejeitado { background-color: #fee2e2; color: #991b1b; }
+        .status-entrada { background-color: #dbeafe; color: #1e40af; }
+        .status-baixa { background-color: #fef3c7; color: #92400e; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <header class="bg-white shadow-sm border-b">
+        <div class="max-w-7xl mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-800">CNAB Parser</h1>
+                    <p class="text-sm text-gray-500">Processador de arquivos bancários CNAB 240/400</p>
+                </div>
+                <a href="/api/template-remessa" class="px-4 py-2 text-sm bg-gray-100 hover:bg-gray-200 rounded-lg">
+                    📥 Template Excel
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <div class="max-w-7xl mx-auto px-4 mt-6">
+        <div class="flex border-b">
+            <button onclick="showTab('retorno')" id="tab-retorno" class="px-6 py-3 font-medium tab-active">
+                📄 Processar Retorno
+            </button>
+            <button onclick="showTab('remessa')" id="tab-remessa" class="px-6 py-3 font-medium text-gray-500 hover:text-gray-700">
+                📤 Gerar Remessa
+            </button>
+        </div>
+    </div>
+
+    <main class="max-w-7xl mx-auto px-4 py-6">
+        <!-- Tab Retorno -->
+        <div id="content-retorno">
+            <div id="upload-area" 
+                 class="border-2 border-dashed border-gray-300 rounded-xl p-12 text-center bg-white cursor-pointer hover:border-blue-400 transition"
+                 ondrop="handleDrop(event)" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)"
+                 onclick="document.getElementById('file-input').click()">
+                <input type="file" id="file-input" class="hidden" accept=".ret,.rem,.txt" onchange="handleFile(this.files[0])">
+                <div class="text-6xl mb-4">📁</div>
+                <p class="text-xl font-medium text-gray-700">Arraste o arquivo de retorno aqui</p>
+                <p class="text-gray-500 mt-2">ou clique para selecionar</p>
+                <p class="text-sm text-gray-400 mt-4">Formatos: .ret, .rem, .txt (CNAB 240/400)</p>
+            </div>
+
+            <div id="loading" class="hidden text-center py-12">
+                <div class="animate-spin text-4xl">⏳</div>
+                <p class="mt-4 text-gray-600">Processando...</p>
+            </div>
+
+            <div id="results" class="hidden space-y-6">
+                <div class="bg-white rounded-xl shadow-sm p-6">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <h2 class="text-lg font-semibold text-gray-800" id="result-filename"></h2>
+                            <p class="text-gray-500" id="result-info"></p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="exportarExcel()" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm">📊 Excel</button>
+                            <button onclick="exportarJSON()" class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 text-sm">{ } JSON</button>
+                            <button onclick="resetar()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 text-sm">🔄 Novo</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+                    <div class="bg-white rounded-xl shadow-sm p-4">
+                        <p class="text-sm text-gray-500">Total</p>
+                        <p class="text-2xl font-bold" id="summary-total">0</p>
+                        <p class="text-sm text-gray-400" id="summary-valor">R$ 0,00</p>
+                    </div>
+                    <div class="bg-green-50 rounded-xl p-4">
+                        <p class="text-sm text-green-600">Liquidados</p>
+                        <p class="text-2xl font-bold text-green-700" id="summary-liquidados">0</p>
+                        <p class="text-sm text-green-500" id="summary-liquidados-valor">R$ 0,00</p>
+                    </div>
+                    <div class="bg-red-50 rounded-xl p-4">
+                        <p class="text-sm text-red-600">Rejeitados</p>
+                        <p class="text-2xl font-bold text-red-700" id="summary-rejeitados">0</p>
+                    </div>
+                    <div class="bg-blue-50 rounded-xl p-4">
+                        <p class="text-sm text-blue-600">Entradas</p>
+                        <p class="text-2xl font-bold text-blue-700" id="summary-entradas">0</p>
+                    </div>
+                    <div class="bg-yellow-50 rounded-xl p-4">
+                        <p class="text-sm text-yellow-600">Baixas</p>
+                        <p class="text-2xl font-bold text-yellow-700" id="summary-baixas">0</p>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+                    <div class="p-4 border-b">
+                        <input type="text" id="search" placeholder="Buscar..." class="w-full px-4 py-2 border rounded-lg" onkeyup="filtrarTabela()">
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead class="bg-gray-50">
+                                <tr>
+                                    <th class="px-4 py-3 text-left text-sm font-medium text-gray-500">Status</th>
+                                    <th class="px-4 py-3 text-left text-sm font-medium text-gray-500">Nosso Nº</th>
+                                    <th class="px-4 py-3 text-left text-sm font-medium text-gray-500">Pagador</th>
+                                    <th class="px-4 py-3 text-right text-sm font-medium text-gray-500">Valor</th>
+                                    <th class="px-4 py-3 text-right text-sm font-medium text-gray-500">Pago</th>
+                                    <th class="px-4 py-3 text-left text-sm font-medium text-gray-500">Ocorrência</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-body" class="divide-y"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="error" class="hidden bg-red-50 border border-red-200 rounded-xl p-6 text-center">
+                <div class="text-4xl mb-4">❌</div>
+                <p class="text-red-800 font-medium" id="error-message"></p>
+                <button onclick="resetar()" class="mt-4 px-4 py-2 bg-red-600 text-white rounded-lg">Tentar novamente</button>
+            </div>
+        </div>
+
+        <!-- Tab Remessa -->
+        <div id="content-remessa" class="hidden">
+            <div class="bg-white rounded-xl shadow-sm p-6">
+                <h2 class="text-lg font-semibold mb-4">Gerar Arquivo de Remessa</h2>
+                
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+                    <p class="text-blue-800">
+                        <strong>Como usar:</strong><br>
+                        1. Baixe o <a href="/api/template-remessa" class="underline">template Excel</a><br>
+                        2. Preencha os dados<br>
+                        3. Faça upload da planilha
+                    </p>
+                </div>
+
+                <div id="remessa-upload" 
+                     class="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center cursor-pointer hover:border-blue-400"
+                     onclick="document.getElementById('remessa-file').click()">
+                    <input type="file" id="remessa-file" class="hidden" accept=".xlsx,.xls" onchange="handleRemessaFile(this.files[0])">
+                    <div class="text-4xl mb-2">📊</div>
+                    <p class="font-medium text-gray-700">Selecione a planilha Excel</p>
+                </div>
+
+                <div id="remessa-preview" class="hidden mt-4">
+                    <div id="remessa-summary" class="bg-gray-50 rounded-lg p-4 text-sm mb-4"></div>
+                    <div id="remessa-errors" class="hidden bg-red-50 border border-red-200 rounded-lg p-4 mb-4">
+                        <p class="font-medium text-red-800 mb-2">Erros:</p>
+                        <ul id="remessa-errors-list" class="text-sm text-red-700 list-disc pl-4"></ul>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="gerarRemessa()" id="btn-gerar" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Gerar CNAB</button>
+                        <button onclick="resetarRemessa()" class="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg">Cancelar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let dadosRetorno = null;
+        let arquivoRemessa = null;
+
+        function showTab(tab) {
+            document.getElementById('content-retorno').classList.toggle('hidden', tab !== 'retorno');
+            document.getElementById('content-remessa').classList.toggle('hidden', tab !== 'remessa');
+            document.getElementById('tab-retorno').classList.toggle('tab-active', tab === 'retorno');
+            document.getElementById('tab-remessa').classList.toggle('tab-active', tab === 'remessa');
+            document.getElementById('tab-retorno').classList.toggle('text-gray-500', tab !== 'retorno');
+            document.getElementById('tab-remessa').classList.toggle('text-gray-500', tab !== 'remessa');
+        }
+
+        function handleDragOver(e) { e.preventDefault(); e.currentTarget.classList.add('drag-over'); }
+        function handleDragLeave(e) { e.currentTarget.classList.remove('drag-over'); }
+        function handleDrop(e) { e.preventDefault(); e.currentTarget.classList.remove('drag-over'); handleFile(e.dataTransfer.files[0]); }
+
+        async function handleFile(file) {
+            if (!file) return;
+            document.getElementById('upload-area').classList.add('hidden');
+            document.getElementById('loading').classList.remove('hidden');
+            document.getElementById('results').classList.add('hidden');
+            document.getElementById('error').classList.add('hidden');
+
+            const formData = new FormData();
+            formData.append('arquivo', file);
+
+            try {
+                const response = await fetch('/api/processar', { method: 'POST', body: formData });
+                const data = await response.json();
+                if (data.sucesso) { dadosRetorno = data; mostrarResultados(data); }
+                else { mostrarErro(data.erro || 'Erro'); }
+            } catch (err) { mostrarErro('Erro: ' + err.message); }
+        }
+
+        function mostrarResultados(data) {
+            document.getElementById('loading').classList.add('hidden');
+            document.getElementById('results').classList.remove('hidden');
+            document.getElementById('result-filename').textContent = data.arquivo.nome || 'Processado';
+            document.getElementById('result-info').textContent = `${data.arquivo.banco} - ${data.arquivo.banco_nome} | ${data.arquivo.layout}`;
+
+            const r = data.resumo;
+            document.getElementById('summary-total').textContent = r.total_registros;
+            document.getElementById('summary-valor').textContent = fmt(r.valor_total);
+            document.getElementById('summary-liquidados').textContent = r.liquidados?.quantidade || 0;
+            document.getElementById('summary-liquidados-valor').textContent = fmt(r.liquidados?.valor || 0);
+            document.getElementById('summary-rejeitados').textContent = r.rejeitados?.quantidade || 0;
+            document.getElementById('summary-entradas').textContent = r.entradas?.quantidade || 0;
+            document.getElementById('summary-baixas').textContent = r.baixas?.quantidade || 0;
+
+            const tbody = document.getElementById('table-body');
+            tbody.innerHTML = '';
+            data.registros.forEach(reg => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-gray-50';
+                tr.innerHTML = `
+                    <td class="px-4 py-3"><span class="px-2 py-1 rounded-full text-xs font-medium status-${reg.status}">${(reg.status||'').toUpperCase()}</span></td>
+                    <td class="px-4 py-3 font-mono text-sm">${reg.nosso_numero || '-'}</td>
+                    <td class="px-4 py-3"><div class="text-sm">${reg.pagador?.nome || '-'}</div><div class="text-xs text-gray-500">${reg.pagador?.cpf_cnpj_formatado || ''}</div></td>
+                    <td class="px-4 py-3 text-right font-mono">${fmt(reg.valor)}</td>
+                    <td class="px-4 py-3 text-right font-mono">${reg.valor_pago > 0 ? fmt(reg.valor_pago) : '-'}</td>
+                    <td class="px-4 py-3 text-sm text-gray-600">${reg.ocorrencia_descricao || '-'}</td>`;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function mostrarErro(msg) {
+            document.getElementById('loading').classList.add('hidden');
+            document.getElementById('error').classList.remove('hidden');
+            document.getElementById('error-message').textContent = msg;
+        }
+
+        function resetar() {
+            dadosRetorno = null;
+            document.getElementById('upload-area').classList.remove('hidden');
+            document.getElementById('loading').classList.add('hidden');
+            document.getElementById('results').classList.add('hidden');
+            document.getElementById('error').classList.add('hidden');
+            document.getElementById('file-input').value = '';
+        }
+
+        function filtrarTabela() {
+            const termo = document.getElementById('search').value.toLowerCase();
+            document.querySelectorAll('#table-body tr').forEach(tr => {
+                tr.style.display = tr.textContent.toLowerCase().includes(termo) ? '' : 'none';
+            });
+        }
+
+        async function exportarExcel() {
+            if (!dadosRetorno) return;
+            const response = await fetch('/api/exportar-excel', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dadosRetorno)
+            });
+            if (response.ok) {
+                const blob = await response.blob();
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = 'retorno_cnab.xlsx';
+                a.click();
+            }
+        }
+
+        function exportarJSON() {
+            if (!dadosRetorno) return;
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([JSON.stringify(dadosRetorno, null, 2)], { type: 'application/json' }));
+            a.download = 'retorno_cnab.json';
+            a.click();
+        }
+
+        async function handleRemessaFile(file) {
+            if (!file) return;
+            arquivoRemessa = file;
+            const formData = new FormData();
+            formData.append('arquivo', file);
+
+            try {
+                const response = await fetch('/api/validar-remessa', { method: 'POST', body: formData });
+                const data = await response.json();
+
+                document.getElementById('remessa-upload').classList.add('hidden');
+                document.getElementById('remessa-preview').classList.remove('hidden');
+
+                if (data.remessa) {
+                    document.getElementById('remessa-summary').innerHTML = `
+                        <p><strong>Beneficiário:</strong> ${data.remessa.beneficiario.nome}</p>
+                        <p><strong>Banco:</strong> ${data.remessa.beneficiario.banco} - ${data.remessa.beneficiario.banco_nome}</p>
+                        <p><strong>Títulos:</strong> ${data.remessa.quantidade_titulos}</p>
+                        <p><strong>Valor Total:</strong> ${fmt(data.remessa.valor_total)}</p>`;
+                }
+
+                const errDiv = document.getElementById('remessa-errors');
+                const btn = document.getElementById('btn-gerar');
+                if (data.erros?.length) {
+                    errDiv.classList.remove('hidden');
+                    document.getElementById('remessa-errors-list').innerHTML = data.erros.map(e => `<li>${e}</li>`).join('');
+                    btn.disabled = true;
+                    btn.classList.add('opacity-50');
+                } else {
+                    errDiv.classList.add('hidden');
+                    btn.disabled = false;
+                    btn.classList.remove('opacity-50');
+                }
+            } catch (err) { alert('Erro: ' + err.message); }
+        }
+
+        async function gerarRemessa() {
+            if (!arquivoRemessa) return;
+            const formData = new FormData();
+            formData.append('arquivo', arquivoRemessa);
+
+            try {
+                const response = await fetch('/api/gerar-remessa', { method: 'POST', body: formData });
+                if (response.ok) {
+                    const blob = await response.blob();
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = 'remessa.rem';
+                    a.click();
+                    resetarRemessa();
+                } else {
+                    const data = await response.json();
+                    alert('Erro: ' + (data.erros?.join('\n') || data.erro));
+                }
+            } catch (err) { alert('Erro: ' + err.message); }
+        }
+
+        function resetarRemessa() {
+            arquivoRemessa = null;
+            document.getElementById('remessa-upload').classList.remove('hidden');
+            document.getElementById('remessa-preview').classList.add('hidden');
+            document.getElementById('remessa-file').value = '';
+        }
+
+        function fmt(v) { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0); }
+    </script>
+</body>
+</html>

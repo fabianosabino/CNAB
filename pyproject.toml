@@ -1,0 +1,71 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cnab-parser"
+version = "2.0.0"
+description = "Biblioteca Python para processamento de arquivos CNAB (240/400)"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [
+    {name = "Fabiano Sabino", email = "fabiano.sabino@example.com"}
+]
+keywords = ["cnab", "banking", "cobranca", "boleto", "febraban", "brasil"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Office/Business :: Financial",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+web = ["flask>=2.0.0"]
+excel = ["openpyxl>=3.0.0"]
+all = ["flask>=2.0.0", "openpyxl>=3.0.0"]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-cov>=4.0.0",
+    "mypy>=1.0.0",
+    "flake8>=6.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/fabianosabino/cnab-parser"
+Documentation = "https://github.com/fabianosabino/cnab-parser#readme"
+Repository = "https://github.com/fabianosabino/cnab-parser.git"
+Issues = "https://github.com/fabianosabino/cnab-parser/issues"
+
+[tool.setuptools.packages.find]
+include = ["cnab_parser*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --tb=short"
+
+[tool.mypy]
+python_version = "3.9"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["cnab_parser"]
+omit = ["tests/*"]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise NotImplementedError",
+]
