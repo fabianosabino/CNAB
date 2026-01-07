@@ -6,6 +6,19 @@
 
 Biblioteca Python para processamento de arquivos CNAB (Centro Nacional de Automação Bancária) nos formatos 240 e 400 posições.
 
+## Visão do Projeto
+
+Este projeto nasceu da necessidade de simplificar o processamento de arquivos CNAB 
+bancários, que tradicionalmente exige conhecimento técnico profundo dos layouts.
+
+**Objetivo:** Democratizar o acesso a ferramentas financeiras através de uma 
+interface intuitiva e API robusta.
+
+**Decisões Técnicas:**
+- Flask: Escolhido pela simplicidade e flexibilidade
+- Arquitetura modular: Facilita extensão para novos formatos
+- Validação em tempo real: Reduz erros na origem
+
 ## Funcionalidades
 
 - **Parser de Retorno**: Processa arquivos de retorno bancário (CNAB 240/400)
